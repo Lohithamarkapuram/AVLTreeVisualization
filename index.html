@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pro AVL Tree Visualizer</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --bg: #fdfdfd;
+            --accent: #1e272e;
+            --node-bg: #ffffff;
+            --line: rgba(0,0,0,0.15);
+            --highlight: #00d2d3;
+            --search-path: #feca57;
+            --delete: #ff4757;
+            --traverse: #00d2d3;
+        }
+        
+        body { 
+            font-family: 'Inter', sans-serif; 
+            background: var(--bg); 
+            margin: 0; 
+            overflow: hidden; 
+            display: flex; 
+            flex-direction: column; 
+            height: 100vh; 
+        }
+        
+        /* HEADER: Title Left, Buttons Center */
+        #controls { 
+            padding: 12px 20px; 
+            background: white; 
+            border-bottom: 1px solid #eee; 
+            display: flex; 
+            align-items: center; 
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05); 
+            z-index: 10;
+        }
+
+        #app-title {
+            font-size: 16px; 
+            font-weight: 800; 
+            color: var(--accent);
+            letter-spacing: -0.5px; 
+            text-transform: uppercase;
+            white-space: nowrap; 
+            margin-right: auto;
+        }
+        #app-title span { color: var(--highlight); }
+
+        #button-group { 
+            display: flex; 
+            gap: 8px; 
+            align-items: center; 
+            flex-grow: 1; 
+            justify-content: center;
+            margin-right: 180px; /* Centering offset */
+        }
+
+        input { padding: 8px; border: 1px solid #ddd; border-radius: 4px; width: 60px; outline: none; font-family: 'Inter'; }
+        button { padding: 8px 12px; background: #718093; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 13px; font-weight: 600; transition: 0.2s; font-family: 'Inter'; }
+        button:hover { opacity: 0.8; }
+        .search-btn { background: #718093 !important; }
+        .traverse-btn { background: var(--traverse) !important; }
+        .clear-btn { background: var(--delete) !important; }
+
+        /* MAIN AREA */
+        #main-container { display: flex; flex-grow: 1; overflow: hidden; position: relative; }
+        #canvas-area { flex-grow: 1; position: relative; overflow: hidden; }
+        
+        #history-panel {
+            width: 240px; background: #fff; border-left: 1px solid #eee;
+            display: flex; flex-direction: column; padding: 15px;
+        }
+        #history-panel strong { font-size: 14px; margin-bottom: 10px; display: block; color: var(--accent); }
+        #history-list { overflow-y: auto; flex-grow: 1; list-style: none; padding: 0; margin: 0; font-size: 13px; }
+        #history-list li { padding: 6px 0; border-bottom: 1px solid #f9f9f9; color: #555; }
+
+        /* TREE ELEMENTS */
+        .node-wrapper { position: absolute; transition: all 0.5s cubic-bezier(0.4, 0, 0.2, 1); z-index: 2; text-align: center; }
+        .node { 
+            width: 40px; height: 40px; background: var(--node-bg); 
+            border: 2px solid var(--accent); border-radius: 50%; display: flex; 
+            align-items: center; justify-content: center; font-weight: 800; font-size: 14px;
+        }
+        .bf { font-size: 10px; color: #747d8c; margin-bottom: 2px; font-weight: 800; }
+        
+        /* ANIMATION STATES */
+        .searching { border-color: var(--search-path) !important; background: #fff9e6 !important; transform: scale(1.15); }
+        .found { background: var(--highlight) !important; border-color: var(--highlight) !important; color: white; transform: scale(1.2); box-shadow: 0 0 15px rgba(0,210,211,0.5); }
+        .traversing { background: var(--traverse) !important; border-color: var(--traverse) !important; color: white; transform: scale(1.1); }
+
+        svg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; }
+        line { stroke: var(--line); stroke-width: 2; transition: all 0.5s ease; }
+
+        /* FOOTER: Traversal + Speed Dial */
+        #traversal-footer {
+            background: #f1f2f6; padding: 0 20px; border-top: 1px solid #ddd; 
+            height: 70px; display: flex; align-items: center; gap: 15px;
+            font-size: 15px; color: #2f3542; z-index: 20;
+        }
+        .current-sequence {
+            background: white; padding: 10px 15px; border-radius: 15px;
+            border: 1px solid #e0e0e0; min-width: 350px; font-weight: 800;
+            color: #5758bb; font-size: 15px; letter-spacing: 1px;
+        }
+
+        #speed-control {
+            margin-left: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            min-width: 150px;
+        }
+        #speed-control label { font-size: 10px; font-weight: 800; text-transform: uppercase; color: #747d8c; text-align: right; margin-right: 5px; }
+        input[type=range] { cursor: pointer; accent-color: var(--highlight); width: 150px; }
+    </style>
+</head>
+<body>
+
+<div id="controls">
+    <div id="app-title">AVL Tree <span>Visualizer</span></div>
+    <div id="button-group">
+        <input type="number" id="nodeValue" placeholder="Value">
+        <button onclick="handleInsert()">Insert</button>
+        <button onclick="handleDelete()">Delete</button>
+        <button class="search-btn" onclick="handleVisualSearch()">Search</button>
+        <button class="traverse-btn" onclick="handleTraverse('in')">In-Order</button>
+        <button class="traverse-btn" onclick="handleTraverse('pre')">Pre-Order</button>
+        <button class="traverse-btn" onclick="handleTraverse('post')">Post-Order</button>
+        <button class="clear-btn" onclick="handleClear()">Clear</button>
+    </div>
+</div>
+
+<div id="main-container">
+    <div id="canvas-area">
+        <svg id="svg-canvas"></svg>
+        <div id="nodes-container"></div>
+    </div>
+    
+    <div id="history-panel">
+        <strong>Activity Log</strong>
+        <ul id="history-list"></ul>
+    </div>
+</div>
+
+<div id="traversal-footer">
+    <span id="traversal-label" style="font-weight: 800; color: #57606f;">Order: </span>
+    <div id="sequence-display" class="current-sequence">Ready</div>
+
+    <div id="speed-control">
+        <label>Animation Speed</label>
+        <input type="range" id="speedSlider" min="100" max="2000" value="1500" step="100">
+    </div>
+</div>
+
+<script>
+    class Node {
+        constructor(value) {
+            this.value = value;
+            this.left = null; this.right = null;
+            this.height = 1; this.x = 0; this.y = 0;
+        }
+    }
+
+    class AVLTree {
+        constructor() { this.root = null; }
+        getHeight(n) { return n ? n.height : 0; }
+        getBalance(n) { return n ? this.getHeight(n.left) - this.getHeight(n.right) : 0; }
+
+        rightRotate(y) {
+            let x = y.left; let T2 = x.right;
+            x.right = y; y.left = T2;
+            y.height = Math.max(this.getHeight(y.left), this.getHeight(y.right)) + 1;
+            x.height = Math.max(this.getHeight(x.left), this.getHeight(x.right)) + 1;
+            addHistory(`Right Rotation @ Node ${y.value}`);
+            return x;
+        }
+
+        leftRotate(x) {
+            let y = x.right; let T2 = y.left;
+            y.left = x; x.right = T2;
+            x.height = Math.max(this.getHeight(x.left), this.getHeight(x.right)) + 1;
+            y.height = Math.max(this.getHeight(y.left), this.getHeight(y.right)) + 1;
+            addHistory(`Left Rotation @ Node ${x.value}`);
+            return y;
+        }
+
+        insert(node, value) {
+            if (!node) return new Node(value);
+            if (value < node.value) node.left = this.insert(node.left, value);
+            else if (value > node.value) node.right = this.insert(node.right, value);
+            else return node;
+
+            node.height = 1 + Math.max(this.getHeight(node.left), this.getHeight(node.right));
+            let b = this.getBalance(node);
+            
+            if (b > 1 && value < node.left.value) return this.rightRotate(node);
+            if (b < -1 && value > node.right.value) return this.leftRotate(node);
+            if (b > 1 && value > node.left.value) { node.left = this.leftRotate(node.left); return this.rightRotate(node); }
+            if (b < -1 && value < node.right.value) { node.right = this.leftRotate(node.right); return this.leftRotate(node); }
+            return node;
+        }
+
+        delete(node, value) {
+            if (!node) return null;
+            if (value < node.value) node.left = this.delete(node.left, value);
+            else if (value > node.value) node.right = this.delete(node.right, value);
+            else {
+                if (!node.left || !node.right) node = node.left || node.right;
+                else {
+                    let temp = this.getMin(node.right);
+                    node.value = temp.value;
+                    node.right = this.delete(node.right, temp.value);
+                }
+            }
+            if (!node) return null;
+            node.height = 1 + Math.max(this.getHeight(node.left), this.getHeight(node.right));
+            let b = this.getBalance(node);
+            if (b > 1 && this.getBalance(node.left) >= 0) return this.rightRotate(node);
+            if (b > 1 && this.getBalance(node.left) < 0) { node.left = this.leftRotate(node.left); return this.rightRotate(node); }
+            if (b < -1 && this.getBalance(node.right) <= 0) return this.leftRotate(node);
+            if (b < -1 && this.getBalance(node.right) > 0) { node.right = this.rightRotate(node.right); return this.leftRotate(node); }
+            return node;
+        }
+        getMin(n) { while (n && n.left) n = n.left; return n; }
+    }
+
+    const tree = new AVLTree();
+    
+    // Adjusted sleep function to use slider (Higher slider = Faster animation)
+    const sleep = () => {
+        const sliderVal = document.getElementById('speedSlider').value;
+        const ms = 2100 - sliderVal; 
+        return new Promise(res => setTimeout(res, ms));
+    };
+
+    function getVal() { 
+        const input = document.getElementById('nodeValue');
+        const v = parseInt(input.value); 
+        input.value = "";
+        return isNaN(v) ? null : v;
+    }
+
+    function addHistory(msg) {
+        const list = document.getElementById('history-list');
+        const li = document.createElement('li');
+        li.innerText = `> ${msg}`;
+        list.prepend(li);
+    }
+
+    async function handleInsert() {
+        const v = getVal(); 
+        if (v === null) return;
+
+        if (exists(tree.root, v)) {
+            addHistory(`⚠ ${v} already exists. Insertion skipped.`);
+            return;
+        }
+
+        tree.root = tree.insert(tree.root, v);
+        addHistory(`Inserted ${v}`);
+        render();
+    }
+
+
+    async function handleDelete() {
+        const v = getVal(); 
+        if (v === null) return;
+
+        if (!exists(tree.root, v)) {
+            addHistory(`⚠ ${v} does not exist. Deletion skipped.`);
+            return;
+        }
+
+        tree.root = tree.delete(tree.root, v);
+        addHistory(`Deleted ${v}`);
+        render();
+    }
+    function exists(node, val) {
+        if (!node) return false;
+        if (node.value === val) return true;
+        return val < node.value ? exists(node.left, val) : exists(node.right, val);
+    }
+
+
+    async function handleVisualSearch() {
+        const v = getVal(); if(v === null || !tree.root) return;
+        render();
+        let curr = tree.root;
+        addHistory(`Searching for ${v}...`);
+        while(curr) {
+            const el = document.getElementById(`node-${curr.value}`);
+            el.classList.add('searching');
+            await sleep();
+            if(curr.value === v) {
+                el.classList.replace('searching', 'found');
+                addHistory(`Target ${v} found!`);
+                return;
+            }
+            el.classList.remove('searching');
+            curr = v < curr.value ? curr.left : curr.right;
+        }
+        addHistory(`${v} not found.`);
+    }
+
+    async function handleTraverse(type) {
+        render();
+        const sequence = [];
+        const walk = (n) => {
+            if(!n) return;
+            if(type === 'pre') sequence.push(n);
+            walk(n.left);
+            if(type === 'in') sequence.push(n);
+            walk(n.right);
+            if(type === 'post') sequence.push(n);
+        };
+        walk(tree.root);
+        const display = document.getElementById('sequence-display');
+        const label = document.getElementById('traversal-label');
+        display.innerText = "";
+        label.innerText = type.toUpperCase() + ": ";
+        for(let n of sequence) {
+            const el = document.getElementById(`node-${n.value}`);
+            el.classList.add('traversing');
+            display.innerText += (display.innerText ? " → " : "") + n.value;
+            await sleep();
+            el.classList.remove('traversing');
+        }
+    }
+
+    function handleClear() {
+        tree.root = null;
+        document.getElementById('history-list').innerHTML = '';
+        document.getElementById('sequence-display').innerText = 'Ready';
+        document.getElementById('traversal-label').innerText = 'Order: ';
+        render();
+    }
+
+    function render() {
+        const cont = document.getElementById('nodes-container');
+        const svg = document.getElementById('svg-canvas');
+        cont.innerHTML = ''; svg.innerHTML = '';
+        if(!tree.root) return;
+        const w = document.getElementById('canvas-area').offsetWidth;
+        calcPos(tree.root, w / 2, 60, w / 4);
+        drawNodes(tree.root, cont, svg);
+    }
+
+    function calcPos(n, x, y, off) {
+        if(!n) return;
+        n.x = x; n.y = y;
+        calcPos(n.left, x - off, y + 80, off / 1.8);
+        calcPos(n.right, x + off, y + 80, off / 1.8);
+    }
+
+    function drawNodes(n, cont, svg) {
+        if(!n) return;
+        if(n.left) { drawLine(n.x, n.y, n.left.x, n.left.y, svg); drawNodes(n.left, cont, svg); }
+        if(n.right) { drawLine(n.x, n.y, n.right.x, n.right.y, svg); drawNodes(n.right, cont, svg); }
+        const wrap = document.createElement('div');
+        wrap.className = 'node-wrapper';
+        wrap.style.left = `${n.x - 20}px`; wrap.style.top = `${n.y - 35}px`;
+        wrap.innerHTML = `<div class="bf">${tree.getBalance(n)}</div><div class="node" id="node-${n.value}">${n.value}</div>`;
+        cont.appendChild(wrap);
+    }
+
+    function drawLine(x1, y1, x2, y2, svg) {
+        const l = document.createElementNS("http://www.w3.org/2000/svg", "line");
+        l.setAttribute("x1", x1); l.setAttribute("y1", y1);
+        l.setAttribute("x2", x2); l.setAttribute("y2", y2);
+        svg.appendChild(l);
+    }
+
+    window.onresize = render;
+</script>
+</body>
+</html>
